@@ -14,6 +14,13 @@ class Conflict(APIException):
         self.fields = fields or {}
 
 
+class WarehouseBusy(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "The warehouse is busy with another operation. Please retry shortly."
+    default_code = "warehouse_busy"
+    wait = 1  # DRF includes Retry-After in the response.
+
+
 def _flatten(detail):
     if isinstance(detail, dict):
         return {k: _flatten(v) for k, v in detail.items()}

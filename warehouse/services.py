@@ -1,11 +1,14 @@
 """Stock operations and reporting. All state changes go through here."""
 from datetime import datetime, time, timedelta
+from functools import wraps
+from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
+from time import sleep
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from .errors import Conflict
+from .errors import Conflict, WarehouseBusy
 from .models import (
     TRANSFER_POINT,
     Location,
@@ -19,6 +22,32 @@ from rest_framework.exceptions import ValidationError
 STORAGE_CAPACITY = 24
 
 
+def retry_sqlite_write(operation):
+    """Retry the entire atomic operation after SQLite rolls back a busy/locked write.
+
+    Retrying only the failed statement would reuse a stale read snapshot. Other
+    database errors must still surface rather than being disguised as contention.
+    """
+    @wraps(operation)
+    def run(*args, **kwargs):
+        for attempt in range(4):
+            try:
+                return operation(*args, **kwargs)
+            except OperationalError as exc:
+                cause = exc.__cause__
+                code = getattr(cause, "sqlite_errorcode", 0) & 0xFF
+                locked = code in (SQLITE_BUSY, SQLITE_LOCKED) or str(exc) in (
+                    "database is locked", "database table is locked",
+                )
+                if connection.vendor != "sqlite" or not locked:
+                    raise
+                if attempt == 3:
+                    raise WarehouseBusy() from exc
+                sleep(0.025 * (2 ** attempt))
+    return run
+
+
+@retry_sqlite_write
 def load_pallet(*, user, pallet_number, barcode, product_name, quantity, location_code) -> Pallet:
     """Palletise at A1 and shuttle to `location_code`. Atomic; the DB constraints are the last line of defence."""
     errors = {}
@@ -59,6 +88,7 @@ def load_pallet(*, user, pallet_number, barcode, product_name, quantity, locatio
         raise Conflict("Another operation changed this location or pallet at the same time. Refresh and try again.")
 
 
+@retry_sqlite_write
 def unload_pallet(*, user, location_code, pallet_id) -> Pallet:
     """Return the pallet at `location_code` to A1; it leaves stock. `pallet_id` guards against stale UIs."""
     if location_code == TRANSFER_POINT:

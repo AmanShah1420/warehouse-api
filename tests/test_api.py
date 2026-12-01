@@ -48,6 +48,24 @@ def test_login_bad_credentials_and_inactive(users):
     assert c.post("/api/auth/login/", {"username": "auditor", "password": "Str0ng-pass-123"}, format="json").status_code == 401
 
 
+def test_successful_login_updates_last_login_but_failed_login_does_not(users):
+    client = APIClient()
+    user = users["technician"]
+    assert user.last_login is None
+    response = client.post("/api/auth/login/", {"username": user.username, "password": "Str0ng-pass-123"}, format="json")
+    user.refresh_from_db()
+    assert response.status_code == 200 and user.last_login is not None
+    assert response.data["user"]["last_login"] is not None
+    last_login = user.last_login
+    assert client.post("/api/auth/login/", {"username": user.username, "password": "wrong"}, format="json").status_code == 401
+    user.refresh_from_db()
+    assert user.last_login == last_login
+
+
+def test_login_rejects_non_object_json(users):
+    assert APIClient().post("/api/auth/login/", [], format="json").status_code == 400
+
+
 def test_logout_revokes_token(client_for):
     c = client_for("technician")
     assert c.get("/api/auth/me/").status_code == 200

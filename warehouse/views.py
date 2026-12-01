@@ -43,6 +43,8 @@ class LoginView(APIView):
     throttle_scope = "login"
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            raise ValidationError({"detail": "Submit a username and password as a JSON object."})
         username = request.data.get("username")
         password = request.data.get("password")
         if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
@@ -54,6 +56,8 @@ class LoginView(APIView):
                 {"code": "invalid_credentials", "message": "Invalid username or password.", "fields": {}},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+        user.last_login = timezone.now()
+        user.save(update_fields=["last_login"])
         return Response({"token": issue_token(user), "user": UserSerializer(user).data})
 
 
