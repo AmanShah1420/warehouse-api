@@ -1,6 +1,6 @@
 # Warehouse API (Django REST Framework)
 
-Backend for the warehouse management take-home. UI repository (primary docs: README, DESIGN, AI_USAGE): see the UI repo.
+Backend for the warehouse management take-home. [API repository](https://github.com/AmanShah1420/warehouse-api) · [UI repository and primary documentation](https://github.com/AmanShah1420/warehouse-ui) ([README](https://github.com/AmanShah1420/warehouse-ui/blob/main/README.md), [DESIGN](https://github.com/AmanShah1420/warehouse-ui/blob/main/DESIGN.md), [AI_USAGE](https://github.com/AmanShah1420/warehouse-ui/blob/main/AI_USAGE.md)).
 
 - **Python 3.11+** (developed on 3.11), Django 5.2, DRF 3.15+
 - Local DB: **SQLite** at `SQLITE_PATH` (default `./db.sqlite3`). Hosted: set `DATABASE_URL` (Postgres). That is the only material difference; the schema and constraints are identical.
